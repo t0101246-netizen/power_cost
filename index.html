@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台灣工業用電成本防禦工具箱 (2025 Web版)</title>
+    <style>
+        :root { --taipower-green: #009688; --alert-red: #ef4444; --bg: #f3f4f6; --card: #ffffff; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); padding: 20px; color: #1f2937; }
+        
+        .container { 
+            max-width: 800px; margin: 0 auto; background: var(--card); 
+            padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); 
+            border-top: 6px solid var(--taipower-green);
+        }
+
+        .header { text-align: center; margin-bottom: 30px; border-bottom: 1px solid #e5e7eb; padding-bottom: 20px; }
+        .header h1 { margin: 0; color: #111827; font-size: 1.8rem; }
+        .header p { color: #6b7280; margin-top: 5px; font-size: 0.95rem; }
+
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .full { grid-column: span 2; }
+
+        .input-group { margin-bottom: 15px; }
+        label { display: block; font-weight: bold; margin-bottom: 5px; font-size: 0.9rem; color: #374151; }
+        input, select { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 16px; box-sizing: border-box; }
+        input:focus { border-color: var(--taipower-green); outline: none; ring: 2px solid var(--taipower-green); }
+
+        .toggle-row { display: flex; gap: 10px; margin-bottom: 20px; align-items: center; }
+        .toggle-btn { 
+            flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 6px; 
+            text-align: center; cursor: pointer; background: #fff; color: #6b7280;
+        }
+        .toggle-btn.active { background: var(--taipower-green); color: white; border-color: var(--taipower-green); font-weight: bold; }
+
+        button.calc-btn { 
+            width: 100%; padding: 15px; background: #111827; color: white; 
+            border: none; border-radius: 8px; font-size: 1.1rem; font-weight: bold; 
+            cursor: pointer; margin-top: 10px; transition: 0.2s;
+        }
+        button.calc-btn:hover { background: #000; }
+
+        /* 結果區 */
+        #result-area { display: none; margin-top: 30px; background: #ecfdf5; padding: 25px; border-radius: 8px; border: 1px solid #6ee7b7; }
+        .result-row { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 1rem; border-bottom: 1px dashed #a7f3d0; padding-bottom: 5px; }
+        .result-row.total { border-bottom: none; border-top: 2px solid #059669; padding-top: 15px; font-size: 1.4rem; font-weight: 800; color: #047857; }
+        
+        .penalty-box { margin-top: 15px; padding: 15px; background: #fee2e2; border-left: 5px solid var(--alert-red); color: #991b1b; display: none; }
+        .advice-box { margin-top: 15px; padding: 15px; background: #fffbeb; border-left: 5px solid #f59e0b; color: #92400e; font-size: 0.9rem; display: none; }
+
+        .settings-toggle { text-align: right; font-size: 0.8rem; margin-top: -10px; margin-bottom: 20px; }
+        .settings-toggle a { color: #6b7280; text-decoration: underline; cursor: pointer; }
+        #advanced-settings { display: none; background: #f9fafb; padding: 15px; border-radius: 6px; margin-bottom: 20px; border: 1px solid #e5e7eb; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="header">
+            <h1>🏭 工業用電成本防禦工具箱</h1>
+            <p>2025 最新版 | 超約罰款試算 · 契約容量最佳化</p>
+        </div>
+
+        <div class="settings-toggle">
+            <a onclick="toggleSettings()">⚙️ 調整費率參數 (Advanced)</a>
+        </div>
+
+        <div id="advanced-settings">
+            <div class="grid">
+                <div>
+                    <label>基本電費單價 (經常契約)</label>
+                    <input type="number" id="rateBase" value="223.6">
+                </div>
+                <div>
+                    <label>流動電費 (夏月/度)</label>
+                    <input type="number" id="rateSummer" value="4.8">
+                </div>
+                <div>
+                    <label>流動電費 (非夏月/度)</label>
+                    <input type="number" id="rateNonSummer" value="3.9">
+                </div>
+            </div>
+            <div style="font-size:0.8rem; color:#6b7280; margin-top:5px;">* 預設值參考高壓二段式費率，可依據最新台電公告自行修改。</div>
+        </div>
+
+        <div class="toggle-row">
+            <div class="toggle-btn active" id="btnSummer" onclick="setSeason('summer')">☀️ 夏月 (6/1~9/30)</div>
+            <div class="toggle-btn" id="btnNonSummer" onclick="setSeason('nonsummer')">❄️ 非夏月 (10/1~5/31)</div>
+        </div>
+
+        <div class="grid">
+            <div>
+                <label>契約容量 (kW)</label>
+                <input type="number" id="contractCap" placeholder="例如: 499">
+            </div>
+            <div>
+                <label>當月最高需量 (Max Demand kW)</label>
+                <input type="number" id="maxDemand" placeholder="本月最高峰值">
+            </div>
+            <div class="full">
+                <label>總用電量 (kWh/度)</label>
+                <input type="number" id="totalUsage" placeholder="本月總度數">
+            </div>
+        </div>
+
+        <button class="calc-btn" onclick="calculate()">📊 啟動成本試算</button>
+
+        <div id="result-area">
+            <div class="result-row">
+                <span>基本電費 (Base Charge):</span>
+                <span id="resBase">0</span>
+            </div>
+            <div class="result-row">
+                <span>流動電費 (Energy Charge):</span>
+                <span id="resEnergy">0</span>
+            </div>
+            <div class="result-row" style="color: var(--alert-red); font-weight:bold;">
+                <span>超約罰款 (Penalty):</span>
+                <span id="resPenalty">0</span>
+            </div>
+            
+            <div class="result-row total">
+                <span>本月總電費預估:</span>
+                <span id="resTotal">0</span>
+            </div>
+
+            <div id="penaltyBox" class="penalty-box">
+                <strong>⚠️ 偵測到超約罰款！</strong><br>
+                你的最高需量超過契約容量 <span id="overPercent"></span>%。<br>
+                台電規定：<br>
+                1. 超過 10% 以內部分：按 2 倍計收基本費。<br>
+                2. 超過 10% 以上部分：按 3 倍計收基本費。
+            </div>
+
+            <div id="adviceBox" class="advice-box">
+                <strong>💡 GDC 優化建議：</strong><br>
+                <span id="adviceText"></span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let isSummer = true;
+
+        function setSeason(season) {
+            isSummer = (season === 'summer');
+            document.getElementById('btnSummer').className = isSummer ? 'toggle-btn active' : 'toggle-btn';
+            document.getElementById('btnNonSummer').className = !isSummer ? 'toggle-btn active' : 'toggle-btn';
+        }
+
+        function toggleSettings() {
+            const el = document.getElementById('advanced-settings');
+            el.style.display = el.style.display === 'block' ? 'none' : 'block';
+        }
+
+        function calculate() {
+            // 1. 獲取數據
+            const contract = parseFloat(document.getElementById('contractCap').value);
+            const demand = parseFloat(document.getElementById('maxDemand').value);
+            const usage = parseFloat(document.getElementById('totalUsage').value);
+            
+            // 費率參數
+            const rateBase = parseFloat(document.getElementById('rateBase').value);
+            const rateEnergy = isSummer ? parseFloat(document.getElementById('rateSummer').value) : parseFloat(document.getElementById('rateNonSummer').value);
+
+            if (!contract || !demand || !usage) {
+                alert("請輸入完整的電力數據");
+                return;
+            }
+
+            // 2. 計算基本電費
+            const baseCharge = contract * rateBase;
+
+            // 3. 計算流動電費
+            const energyCharge = usage * rateEnergy;
+
+            // 4. 計算超約罰款 (核心邏輯)
+            let penalty = 0;
+            let overPercent = 0;
+
+            if (demand > contract) {
+                const excess = demand - contract;
+                overPercent = (excess / contract) * 100;
+
+                // 10% 以內的量
+                const limit10 = contract * 0.1;
+                
+                if (excess <= limit10) {
+                    // 全在 10% 內 -> 2倍罰款 (罰金 = 超出量 * 單價 * 2)
+                    // 注意：台電規則通常是"非約定"部分加收。這裡採用通用簡算法：
+                    // 超出部分按基本費率的2倍計收 (不含原本的1倍，因為demand並未計入contract基本費)
+                    // *修正：基本費是用契約容量算。超出的部分要另外算。
+                    // 10%以內：超出量 * 基本費率 * 2
+                    // 超過10%：超出量 * 基本費率 * 3
+                    penalty = excess * rateBase * 2;
+                } else {
+                    // 超過 10%
+                    const excessOver10 = excess - limit10;
+                    penalty = (limit10 * rateBase * 2) + (excessOver10 * rateBase * 3);
+                }
+            }
+
+            // 5. 渲染
+            const formatter = new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 0 });
+
+            document.getElementById('resBase').textContent = formatter.format(baseCharge);
+            document.getElementById('resEnergy').textContent = formatter.format(energyCharge);
+            document.getElementById('resPenalty').textContent = formatter.format(penalty);
+            document.getElementById('resTotal').textContent = formatter.format(baseCharge + energyCharge + penalty);
+
+            // 罰款警示
+            const pBox = document.getElementById('penaltyBox');
+            if (penalty > 0) {
+                pBox.style.display = 'block';
+                document.getElementById('overPercent').textContent = overPercent.toFixed(1);
+            } else {
+                pBox.style.display = 'none';
+            }
+
+            // 6. 甜蜜點建議 (Sweet Spot Analysis)
+            const aBox = document.getElementById('adviceBox');
+            const adviceText = document.getElementById('adviceText');
+            
+            // 簡單判斷：如果罰款金額 > 調升契約容量的成本
+            // 調升1kW的成本 = rateBase
+            // 如果長期超約，建議調升。
+            // 經驗法則：如果經常性超約 5% 以內，通常付罰款比調高契約划算（因為調高要付一整年）。
+            // 但如果超過 10%，罰 3 倍絕對不划算。
+
+            if (overPercent > 10) {
+                aBox.style.display = 'block';
+                adviceText.innerHTML = `你的超約幅度高達 <strong>${overPercent.toFixed(1)}%</strong>，這觸發了 3 倍重罰區間！<br>強烈建議將契約容量調升至 <strong>${Math.ceil(demand)} kW</strong>，雖然每月基本費會增加，但能省下巨額罰款。`;
+            } else if (overPercent > 0) {
+                aBox.style.display = 'block';
+                adviceText.innerHTML = `超約幅度 <strong>${overPercent.toFixed(1)}%</strong> 尚在 2 倍罰款區間。<br>若這是偶發狀況（如一年僅一次），付罰款可能比調高全年契約划算；若每月如此，建議微調契約。`;
+            } else {
+                // 檢查是否契約訂太高（浪費基本費）
+                // 如果最高需量只有契約的 60%
+                if ((demand / contract) < 0.6) {
+                    aBox.style.display = 'block';
+                    adviceText.innerHTML = `你的契約容量利用率僅 <strong>${((demand/contract)*100).toFixed(0)}%</strong>，可能白繳了基本費。<br>建議評估是否調降契約容量（需注意未來擴廠需求）。`;
+                } else {
+                    aBox.style.display = 'none';
+                }
+            }
+
+            document.getElementById('result-area').style.display = 'block';
+        }
+    </script>
+</body>
+</html>
